@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cosmos Sim — Multi-Scale 3D & WebGL Real Space, Milky Way & Gravity Simulator</title>
+  <meta name="description" content="Interactive 3D & WebGL real space simulator spanning 20 orders of magnitude: Helical Solar System (Sun moving at 230 km/s), Rotating & Drifting Milky Way + Andromeda Merger, Laniakea Cosmic Web, 3D Warped Spacetime & Gravity Sandbox (Roche Limit, Rogue Star, Slingshot), GPU Black Hole Lensing & Gravitational Waves." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=1.0" />
+</head>
+<body>
+  <header class="global-nav">
+    <div class="nav-brand">
+      <div class="brand-glyph">✦</div>
+      <div>
+        <h1>Cosmos Sim</h1>
+        <p>Everything Moves · 10⁶ m → 10²⁷ m</p>
+      </div>
+    </div>
+
+    <nav class="mode-tabs" id="modeTabs" aria-label="Cosmic Scale Modes">
+      <button class="mode-tab active" data-mode="solar">🌞 Helical Solar System</button>
+      <button class="mode-tab" data-mode="galaxy">🌌 Milky Way &amp; Merger</button>
+      <button class="mode-tab" data-mode="cosmicweb">🕸 Laniakea Web</button>
+      <button class="mode-tab" data-mode="sandbox">🕳 Gravity &amp; Spacetime</button>
+      <button class="mode-tab" data-mode="shaders">✨ WebGL Black Holes</button>
+      <button class="mode-tab" data-mode="scale">📏 Powers of 10</button>
+    </nav>
+
+    <div class="nav-actions">
+      <a class="repo-link" href="https://github.com/aBITnav/cosmos-sim" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </header>
+
+  <!-- ===================== STANDARD 3D COSMIC STAGE (Modes 1,2,3,4,6) ===================== -->
+  <main class="view-pane active" id="view-sim">
+    <div class="sim-top-bar">
+      <div class="chapter-heading">
+        <span class="pill-badge gold" id="simBadge">Scale: 0.4 → 30 AU</span>
+        <h2 id="simTitle">Helical Solar System — Sun Flying at 230 km/s</h2>
+      </div>
+      <div class="transport-bar">
+        <button class="ctrl-btn primary" id="btnPlayPause">⏸ Pause</button>
+        <button class="ctrl-btn" id="btnReset">↺ Reset</button>
+        <button class="ctrl-btn" id="btnSlowMo">🐢 1.0×</button>
+        <button class="ctrl-btn" id="btnAutoSpin" title="Toggle smooth 3D camera orbit">⟳ Orbit</button>
+        <button class="ctrl-btn gold-btn" id="btnSpawnRogue" style="display:none;">☄️ Launch Rogue Mass</button>
+      </div>
+    </div>
+
+    <section class="viz-grid">
+      <div class="canvas-card">
+        <div class="card-header">
+          <span class="card-label" id="simCanvasLabel">3D Cosmic Motion</span>
+          <span class="equation-pill" id="mainEquation">v_Sun = 230 km/s</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="simCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="canvas-card">
+        <div class="card-header">
+          <span class="card-label" id="graphCanvasLabel">Astrophysical Graph</span>
+          <span class="readout-pill" id="liveReadout">Live</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="graphCanvas"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section class="inspector-card">
+      <div class="inspector-tabs" id="inspectorTabs">
+        <button class="insp-tab active" data-tab="controls">🎛 Cosmic Controls &amp; Live Telemetry</button>
+        <button class="insp-tab" data-tab="physics">🔭 Motion &amp; Gravity Physics Breakdown</button>
+        <span class="shortcut-hint">Drag Canvas: 3D Orbit · Scroll: Zoom · Space: Play/Pause · R: Reset</span>
+      </div>
+
+      <div class="insp-body active" id="insp-controls">
+        <div class="controls-grid" id="controlsContainer"></div>
+        <div class="metrics-strip" id="metricsStrip"></div>
+      </div>
+
+      <div class="insp-body" id="insp-physics">
+        <div class="notes-grid" id="notesContainer"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== WEBGL RELATIVISTIC SHADERS STAGE (Mode 5) ===================== -->
+  <main class="view-pane" id="view-shaders">
+    <div class="shader-stage">
+      <div class="shader-canvas-card">
+        <div class="card-header">
+          <div class="header-title-group">
+            <span class="pill-badge gold" id="shaderBadge">WebGL GPU</span>
+            <h2 id="shaderTitle">Sagittarius A* Black Hole &amp; Gravitational Lensing</h2>
+          </div>
+          <div class="transport-bar">
+            <span class="equation-pill" id="shaderEq">r_s = 2GM/c²</span>
+            <button class="ctrl-btn primary" id="shPlayBtn">⏸ Pause</button>
+            <button class="ctrl-btn" id="shResetBtn">↺ Reset View</button>
+          </div>
+        </div>
+        <div class="webgl-wrap">
+          <canvas id="webglCanvas"></canvas>
+          <div class="canvas-overlay-hint">GPU GLSL 60 FPS · Drag to orbit · Scroll to zoom</div>
+        </div>
+      </div>
+
+      <aside class="shader-side-panel">
+        <div class="glass-card">
+          <div class="panel-header"><h3>Select Relativistic Shader</h3><span class="muted-tag">3 GPU Labs</span></div>
+          <div class="shader-switcher" id="shaderSwitcher"></div>
+        </div>
+        <div class="glass-card">
+          <div class="panel-header"><h3>Live Shader Parameters</h3><span class="muted-tag">Real-Time</span></div>
+          <div id="shaderControls" class="controls-list"></div>
+        </div>
+        <div class="glass-card">
+          <div class="panel-header"><h3>Relativistic Astrophysics</h3><span class="pill-badge green">GR Insight</span></div>
+          <p class="insight-text" id="shaderDesc"></p>
+          <div class="callout-box" id="shaderPhysics"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Scripts (cache-busted for instant GitHub Pages deployment) -->
+  <script src="js/engine.js?v=1.0"></script>
+  <script src="js/webgl_cosmos.js?v=1.0"></script>
+  <script src="js/sim_solar.js?v=1.0"></script>
+  <script src="js/sim_galaxy.js?v=1.0"></script>
+  <script src="js/sim_cosmos_web.js?v=1.0"></script>
+  <script src="js/sim_gravity_sandbox.js?v=1.0"></script>
+  <script src="js/sim_scale.js?v=1.0"></script>
+  <script src="js/app.js?v=1.0"></script>
+</body>
+</html>
