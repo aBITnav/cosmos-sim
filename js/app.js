@@ -1,6 +1,7 @@
 /* ==========================================================================
-   Cosmos Sim — Unified 6-Mode Cosmic Simulation Controller
-     Modes: solar | galaxy | cosmicweb | sandbox | shaders | scale
+   Cosmos Sim v2.0 — Unified 9-Mode Controller (with Slingshot & Web Audio)
+     Modes: solar | galaxy | cosmicweb | sandbox | missions | exoplanets |
+            stellar | shaders | scale
    ========================================================================== */
 (() => {
   const MODES_MAP = {
@@ -8,6 +9,9 @@
     galaxy: Cosmos.galaxy,
     cosmicweb: Cosmos.cosmicWeb,
     sandbox: Cosmos.sandbox,
+    missions: Cosmos.missions,
+    exoplanets: Cosmos.exoplanets,
+    stellar: Cosmos.stellar,
     scale: Cosmos.scaleExplorer,
   };
 
@@ -31,7 +35,10 @@
   const btnReset = document.getElementById('btnReset');
   const btnSlowMo = document.getElementById('btnSlowMo');
   const btnAutoSpin = document.getElementById('btnAutoSpin');
+  const btnToday = document.getElementById('btnToday');
   const btnSpawnRogue = document.getElementById('btnSpawnRogue');
+  const btnLaunchMission = document.getElementById('btnLaunchMission');
+  const btnAudio = document.getElementById('btnAudio');
   const inspectorTabsEl = document.getElementById('inspectorTabs');
 
   // Shader DOM
@@ -74,16 +81,18 @@
     }
 
     activeSim = MODES_MAP[mode];
+    btnToday.style.display = mode === 'solar' ? 'inline-block' : 'none';
     btnSpawnRogue.style.display = mode === 'sandbox' ? 'inline-block' : 'none';
+    btnLaunchMission.style.display = mode === 'missions' ? 'inline-block' : 'none';
+
     simBadge.textContent = activeSim.badge;
     simTitle.textContent = activeSim.title;
     simLabel.textContent = activeSim.simTitle;
     graphLabel.textContent = activeSim.graphTitle;
     mainEq.textContent = activeSim.equation;
 
-    // Reset camera to a scenic preset per cosmic scale
     Cosmos.cam.yaw = mode === 'solar' ? 0.82 : mode === 'galaxy' ? 0.48 : 0.58;
-    Cosmos.cam.pitch = mode === 'sandbox' ? 0.54 : mode === 'galaxy' ? 0.52 : 0.36;
+    Cosmos.cam.pitch = (mode === 'sandbox' || mode === 'missions' || mode === 'exoplanets') ? 0.54 : mode === 'galaxy' ? 0.52 : 0.36;
     Cosmos.cam.targetZoom = 1.0;
 
     controlsEl.innerHTML = '';
@@ -98,7 +107,7 @@
         const sel = row.querySelector('select');
         sel.addEventListener('change', () => {
           params[c.key] = sel.value;
-          if (c.resetOnChange || mode === 'solar') resetSim();
+          if (c.resetOnChange || (mode === 'solar' && (c.key === 'frame' || c.key === 'scale'))) resetSim();
         });
       } else {
         const fmt = (v) => `${Number(v).toFixed(c.step < 0.1 ? 2 : c.step < 1 ? 1 : 0)}${c.unit ? ' ' + c.unit : ''}`;
@@ -153,9 +162,7 @@
 
     shaderSwitcher.innerHTML = Cosmos.shaders.map((s) => `
       <button class="sh-btn ${s.id === sh.id ? 'active' : ''}" data-sh="${s.id}">${s.title}</button>`).join('');
-    shaderSwitcher.querySelectorAll('.sh-btn').forEach((b) => {
-      b.addEventListener('click', () => selectShader(b.dataset.sh));
-    });
+    shaderSwitcher.querySelectorAll('.sh-btn').forEach((b) => b.addEventListener('click', () => selectShader(b.dataset.sh)));
 
     shaderControls.innerHTML = '';
     shaderParams = {};
@@ -186,6 +193,9 @@
     if (currentMode === 'shaders') {
       shaderTime += dt;
       Cosmos.renderWebGL(webglCanvas, activeShader, shaderTime, shaderParams);
+      if (activeShader.id === 'cgl-gw' && playing && Cosmos.audio) {
+        Cosmos.audio.playLigoChirp(shaderParams.p1 || 1.8);
+      }
     } else if (activeSim) {
       if (activeSim.step && dt > 0) activeSim.step(simState, params, dt);
       const s = Cosmos.prepCanvas(simCanvas);
@@ -197,15 +207,31 @@
     requestAnimationFrame(tick);
   }
 
-  function attachOrbit(canvas) {
+  /* ---------- Dual Pointer Interaction: 3D Orbit OR Slingshot Launch ---------- */
+  function attachPointer(canvas, allowSlingshot) {
     let lastPos = null;
+    let isSlingshot = false;
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      const rect = canvas.getBoundingClientRect();
+      if (allowSlingshot && currentMode === 'sandbox' && (params.pointerMode === 'slingshot' || e.shiftKey)) {
+        isSlingshot = true;
+        Cosmos.sandbox.startSlingshot(simState, e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+        canvas.style.cursor = 'crosshair';
+        return;
+      }
+      isSlingshot = false;
       lastPos = { x: e.clientX, y: e.clientY };
       Cosmos.cam.dragging = true; Cosmos.cam.velYaw = 0; Cosmos.cam.velPitch = 0;
-      canvas.style.cursor = 'grabbing'; canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (isSlingshot) {
+        const rect = canvas.getBoundingClientRect();
+        Cosmos.sandbox.moveSlingshot(simState, e.clientX - rect.left, e.clientY - rect.top, rect.width, rect.height);
+        return;
+      }
       if (!lastPos) return;
       const dx = e.clientX - lastPos.x, dy = e.clientY - lastPos.y;
       lastPos = { x: e.clientX, y: e.clientY };
@@ -213,15 +239,22 @@
       Cosmos.cam.pitch = Math.max(-1.42, Math.min(1.42, Cosmos.cam.pitch + dy * 0.0075));
       Cosmos.cam.velYaw = dx * 0.0022; Cosmos.cam.velPitch = dy * 0.0018;
     });
-    const end = () => { lastPos = null; Cosmos.cam.dragging = false; canvas.style.cursor = 'grab'; };
-    canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+    const end = () => {
+      if (isSlingshot) {
+        Cosmos.sandbox.releaseSlingshot(simState, params);
+        isSlingshot = false;
+      }
+      lastPos = null; Cosmos.cam.dragging = false; canvas.style.cursor = 'grab';
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       Cosmos.cam.targetZoom = Math.max(0.42, Math.min(2.6, Cosmos.cam.targetZoom * (e.deltaY > 0 ? 0.92 : 1.08)));
     }, { passive: false });
   }
-  attachOrbit(simCanvas);
-  attachOrbit(webglCanvas);
+  attachPointer(simCanvas, true);
+  attachPointer(webglCanvas, false);
 
   modeTabsEl.addEventListener('click', (e) => {
     const b = e.target.closest('.mode-tab');
@@ -247,7 +280,14 @@
   shResetBtn.addEventListener('click', () => { Cosmos.cam.yaw = 0.58; Cosmos.cam.pitch = 0.36; Cosmos.cam.targetZoom = 1.0; shaderTime = 0; });
   btnSlowMo.addEventListener('click', () => { slowMo = !slowMo; btnSlowMo.textContent = slowMo ? '🐢 0.3×' : '🐢 1.0×'; btnSlowMo.classList.toggle('active-toggle', slowMo); });
   btnAutoSpin.addEventListener('click', () => { Cosmos.cam.autoSpin = !Cosmos.cam.autoSpin; btnAutoSpin.classList.toggle('active-toggle', Cosmos.cam.autoSpin); });
-  btnSpawnRogue.addEventListener('click', () => { if (currentMode === 'sandbox') Cosmos.sandbox.spawnRogue(simState); });
+  btnToday.addEventListener('click', () => { if (currentMode === 'solar') Cosmos.solar.jumpToday(simState); });
+  btnSpawnRogue.addEventListener('click', () => { if (currentMode === 'sandbox') Cosmos.sandbox.spawnRogue(simState, params); });
+  btnLaunchMission.addEventListener('click', () => { if (currentMode === 'missions') Cosmos.missions.launchMission(simState); });
+  btnAudio.addEventListener('click', () => {
+    const on = Cosmos.audio.toggle();
+    btnAudio.textContent = on ? '🔊 Audio ON' : '🔇 Audio';
+    btnAudio.classList.toggle('active-toggle', on);
+  });
 
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
